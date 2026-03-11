@@ -8,13 +8,13 @@ O arquivo `sdl.properties` na raiz do projeto SDL controla toda a geração de c
 
 ```properties
 # Nome da aplicação (usado para nomear artefatos, classes Server, etc.)
-generator.app.name=crmx-business
+generator.app.name={domain}-{service}
 
 # Versão da aplicação
 generator.app.version=1.0.0
 
 # Artifact ID base para módulos Maven gerados
-generator.java.baseArtifactId=crmx-business
+generator.java.baseArtifactId={domain}-{service}
 ```
 
 ## Propriedades de Geração de Linguagem
@@ -23,7 +23,7 @@ generator.java.baseArtifactId=crmx-business
 # Habilita geração Java
 generator.java=true
 
-# Desabilita geração C# e Delphi (padrão nos projetos CRMX)
+# Desabilita geração C# e Delphi (padrão nos projetos Senior)
 generator.csharp=false
 generator.delphi=false
 ```
@@ -205,13 +205,13 @@ generator.java.sdl-tools.version=1.2.0
 generator.java.springaspects.version=5.0.1.RELEASE
 ```
 
-## Propriedades Usadas nos Projetos CRMX
+## Exemplo Completo de sdl.properties
 
-Exemplo completo do `sdl.properties` do serviço `business`:
+Exemplo completo do `sdl.properties` de um serviço:
 
 ```properties
-generator.app.name=crmx-business
-generator.java.baseArtifactId=crmx-business
+generator.app.name={domain}-{service}
+generator.java.baseArtifactId={domain}-{service}
 generator.app.version=1.0.0
 
 generator.java=true

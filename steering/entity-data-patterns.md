@@ -253,7 +253,7 @@ public interface CustomerRepository extends CustomerBaseRepository, CustomerRepo
 }
 ```
 
-### Queries com @Query (padrão CRMX)
+### Queries com @Query
 
 ```java
 public interface BusinessFunnelStageRepository extends BusinessFunnelStageBaseRepository {
@@ -432,7 +432,7 @@ entity customer {
 private java.util.UUID id;
 ```
 
-O Hibernate gera o UUID automaticamente. Este é o padrão usado em todos os projetos CRMX.
+O Hibernate gera o UUID automaticamente. Este é o padrão usado em todos os projetos Senior.
 
 ## Sequencial como Chave Primária
 

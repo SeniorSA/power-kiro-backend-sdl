@@ -2,7 +2,7 @@
 
 ## Classe Main do Serviço
 
-Cada serviço tem uma classe `CrmxXxxServer` que estende `Server`:
+Cada serviço tem uma classe `{Domain}{Service}Server` que estende `Server`:
 
 ```java
 @ServiceDescription(
@@ -10,18 +10,18 @@ Cada serviço tem uma classe `CrmxXxxServer` que estende `Server`:
     name = BusinessConstants.SERVICE,
     packages = {
         "br.com.senior",
-        "br.com.senior.crmx.business",
+        "br.com.senior.{domain}.{service}",
         "br.com.senior.custom.fieldcustomization.event.handler"
     }
 )
-public class CrmxBusinessServer extends Server {
+public class {Domain}{Service}Server extends Server {
 
-    protected CrmxBusinessServer() {
+    protected {Domain}{Service}Server() {
         super(BusinessConstants.DOMAIN, BusinessConstants.SERVICE);
     }
 
     public static void main(String[] args) {
-        bootstrap(new CrmxBusinessServer());
+        bootstrap(new {Domain}{Service}Server());
     }
 
     @Override
@@ -413,9 +413,9 @@ Categorias comuns:
 ## Internacionalização (i18n)
 
 Arquivos de tradução em `src/main/resources/translation/`:
-- `crmx_{service}_pt_BR.properties`
-- `crmx_{service}_en_US.properties`
-- `crmx_{service}_es_CO.properties`
+- `{domain}_{service}_pt_BR.properties`
+- `{domain}_{service}_en_US.properties`
+- `{domain}_{service}_es_CO.properties`
 
 Uso:
 ```java

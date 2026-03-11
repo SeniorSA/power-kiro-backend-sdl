@@ -331,11 +331,11 @@ name: string(255)
 
 Blocos de documentação são processados pelos geradores e aparecem no Swagger, WSDL, etc.
 
-## Convenções do Projeto CRMX
+## Convenções do Projeto
 
 ### Nomenclatura
 
-- Domínio: `crmx`
+- Domínio: identificador do domínio em lowercase (ex: `crm`, `hcm`, `erp`)
 - Serviços: camelCase (`account`, `business`, `company`, `collaborator`)
 - Entidades: camelCase (`businessProposal`, `accountDefinition`)
 - Enumerações: camelCase com sufixo `Enum` (`statusEnum`, `businessProposalStatusEnum`)

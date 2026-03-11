@@ -9,7 +9,7 @@ O arquivo `main.edl` é processado pelo plugin Xtext e gera entidades JPA, repos
 ## Estrutura Básica
 
 ```
-domain crmx
+domain {domain}
 
 entities {
     // Configurações globais
@@ -204,7 +204,7 @@ external entity account {
     tableName: account
 
     externalEntityInfo {
-        domain: "crmx"
+        domain: "{domain}"
         service: "account"
     }
 
@@ -240,16 +240,16 @@ external entity account {
 
 ```
 externalEntityInfo {
-    domain: "crmx"        // Domínio do serviço dono
-    service: "account"     // Nome do serviço dono
+    domain: "{domain}"        // Domínio do serviço dono
+    service: "account"        // Nome do serviço dono
 }
 ```
 
 Indica que a tabela pertence a outro serviço. O serviço atual apenas lê os dados.
 
-## Mapa de Entidades Externas no CRMX
+## Mapa de Entidades Externas
 
-### Serviço `business` consome de:
+Serviços dentro de um mesmo domínio podem consumir entidades uns dos outros. Exemplo de mapeamento entre serviços:
 - `company`: currency, country, state, city, company, branch
 - `collaborator`: jobTitle, collaboratorGroup, collaborator, collaboratorGroupLink, collaboratorBranchLink
 - `account`: account, accountStage, accountResponsible, accountDefinition, accountDefinitionStatusReason, accountAddress, accountOrigin

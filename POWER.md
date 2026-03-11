@@ -1,16 +1,16 @@
 ---
 name: "power-kiro-backend-sdl"
-displayName: "CRMX Backend SDL Architecture"
-description: "Guia completo da arquitetura backend dos microsserviços CRMX da Senior Sistemas. Cobre SDL, EDL, PDL, geração de código, padrões de implementação Java e convenções do projeto."
-keywords: ["sdl", "edl", "pdl", "backend", "senior", "crmx", "java", "microservices"]
+displayName: "Senior Backend SDL Architecture"
+description: "Guia completo da arquitetura backend dos microsserviços da Senior Sistemas. Cobre SDL, EDL, PDL, geração de código, padrões de implementação Java e convenções do projeto."
+keywords: ["sdl", "edl", "pdl", "backend", "senior", "java", "microservices"]
 author: "Senior Sistemas"
 ---
 
-# CRMX Backend SDL Architecture
+# Senior Backend SDL Architecture
 
 ## Overview
 
-Este power documenta a arquitetura completa dos microsserviços backend do CRMX (Gestão de Relacionamento) da Senior Sistemas. Os projetos backend seguem uma abordagem de code-generation-first, onde três DSLs proprietárias (SDL, EDL, PDL) definem o contrato, a persistência e as propriedades do serviço, e plugins Maven geram automaticamente toda a camada de comunicação, DTOs, repositórios e interfaces CRUD.
+Este power documenta a arquitetura completa dos microsserviços backend da Senior Sistemas. Os projetos backend seguem uma abordagem de code-generation-first, onde três DSLs proprietárias (SDL, EDL, PDL) definem o contrato, a persistência e as propriedades do serviço, e plugins Maven geram automaticamente toda a camada de comunicação, DTOs, repositórios e interfaces CRUD.
 
 O desenvolvedor escreve apenas a lógica de negócio customizada (validators, events, actions, queries, managers, services) sobre as interfaces geradas.
 
@@ -28,19 +28,66 @@ Utilize `readSteering` para carregar o guia específico conforme a necessidade.
 
 ### Domínio e Serviços
 
-Todos os microsserviços pertencem ao domínio `crmx` ("Gestão Relacionamento | CRMX"). Cada serviço é um microsserviço independente com seu próprio repositório, deploy e schema de banco (compartilhado via entidades externas).
+Cada microsserviço pertence a um domínio (ex: `crm`, `hcm`, `erp`). Cada serviço é um microsserviço independente com seu próprio repositório, deploy e schema de banco (compartilhado via entidades externas). O domínio é identificado pelo prefixo do repositório e dos pacotes Java.
 
-Serviços existentes no domínio CRMX:
-- `company` — Cadastro de empresas, filiais, moedas, países, estados, cidades
-- `collaborator` — Cadastro de colaboradores, cargos, grupos
-- `account` — Gestão de contas (clientes/prospects)
-- `business` — Gestão de negócios e pipeline de vendas
-- `schedule` — Agenda e atividades
+### Modelo de Comunicação (Bridge + Messaging)
+
+Os microsserviços backend são **privados** — eles **não expõem APIs REST diretamente**. Toda requisição externa passa por um serviço de **bridge** que converte a chamada REST em uma mensagem no RabbitMQ. O microsserviço consome essa mensagem, processa e responde via messaging.
+
+Por isso, para criar qualquer endpoint (action, query, signal), o desenvolvedor:
+
+1. Define a primitiva no arquivo `main.sdl` (contrato do serviço)
+2. Executa `mvn clean generate-sources` para gerar a interface handler correspondente
+3. Implementa a interface handler em uma classe Java no módulo `java/impl/`
+
+A organização das implementações segue a convenção de **um package por tipo de primitiva**:
+
+| Tipo SDL | Package de implementação | Anotação       |
+| ----------| --------------------------| ----------------|
+| `action` | `actions/`               | `@HandlerImpl` |
+| `query`  | `queries/`               | `@HandlerImpl` |
+| `signal` | `signals/`               | `@HandlerImpl` |
+
+Cada primitiva SDL gera uma interface handler (ex: `DoSomething` gera `DoSomethingHandler`). A classe de implementação deve ficar no package correspondente ao tipo e ser anotada com `@HandlerImpl`.
+
+### Validators de CRUD (EDL)
+
+Diferente das primitivas SDL (actions, queries, signals), os validators são gerados a partir do arquivo `main.edl`. Cada entidade **interna** (não externa) pode ter o atributo `generateCustomValidator`. Por padrão esse atributo é `false`. Quando definido como `true`, o gerador cria uma interface `{Entity}CrudValidator` com os métodos `beforeCreate`, `beforeUpdate` e `beforeDelete`.
+
+O fluxo para criar um validator:
+
+1. No `main.edl`, definir `generateCustomValidator: true` na entidade interna desejada
+2. Executar `mvn clean generate-sources` para gerar a interface `{Entity}CrudValidator`
+3. Implementar a interface em uma classe no package `validators/` do módulo `java/impl/`
+4. A classe deve ser anotada com `@Service` (não `@HandlerImpl`)
+
+| Origem | Atributo EDL | Package de implementação | Anotação |
+|--------|-------------|--------------------------|----------|
+| Entidade interna com `generateCustomValidator: true` | `main.edl` | `validators/` | `@Service` |
+
+Validators só se aplicam a entidades internas (próprias do serviço). Entidades externas não geram CRUD, portanto não geram validators.
+
+### Repositórios Customizados (EDL)
+
+Cada entidade no `main.edl` também possui o atributo `enableNoRepositoryBean`. Por padrão é `false`. Quando definido como `true`, o gerador cria uma interface base `{Entity}BaseRepository` no subprojeto `server/`, mas **não registra o bean Spring automaticamente** — o desenvolvedor deve criar uma interface no módulo `java/impl/` que estende essa interface base.
+
+O fluxo para criar um repositório customizado:
+
+1. No `main.edl`, definir `enableNoRepositoryBean: true` na entidade desejada
+2. Executar `mvn clean generate-sources` para gerar a interface `{Entity}BaseRepository` no subprojeto `server/`
+3. Criar uma interface no package `database/repositories/` do módulo `java/impl/` que estende `{Entity}BaseRepository`
+4. Adicionar queries customizadas (Spring Data derived queries, `@Query`, etc.) nessa interface
+
+| Origem | Atributo EDL | Package de implementação | Estende |
+|--------|-------------|--------------------------|---------|
+| Entidade com `enableNoRepositoryBean: true` | `main.edl` | `database/repositories/` | `{Entity}BaseRepository` |
+
+Isso permite adicionar queries JPA customizadas sem perder o CRUD gerado, já que a interface base já contém os métodos padrão.
 
 ### Estrutura de Arquivos do Projeto
 
 ```
-crmx-{service}-backend/
+{domain}-{service}-backend/
 ├── main.sdl              # Contrato do serviço (endpoints, types, entities)
 ├── main.edl              # Mapeamento de entidades (banco, CRUD, relacionamentos)
 ├── main.pdl              # Propriedades configuráveis
@@ -56,9 +103,9 @@ crmx-{service}-backend/
     │   └── src-gen/      # Código gerado automaticamente
     └── impl/             # Módulo de implementação — ÚNICO EDITÁVEL PELO DESENVOLVEDOR
         ├── src/main/java/br/com/senior/
-        │   ├── CrmxXxxServer.java           # Classe main do serviço
-        │   ├── CrmxXxxBeanConfiguration.java # Configuração de beans Spring
-        │   └── crmx/{service}/
+        │   ├── {Domain}{Service}Server.java           # Classe main do serviço
+        │   ├── {Domain}{Service}BeanConfiguration.java # Configuração de beans Spring
+        │   └── {domain}/{service}/
         │       ├── actions/       # Implementação de actions SDL
         │       ├── queries/       # Implementação de queries SDL
         │       ├── signals/       # Implementação de signals SDL
@@ -71,8 +118,8 @@ crmx-{service}-backend/
         │       ├── dto/           # DTOs internos
         │       └── utils/         # Utilitários
         ├── src/main/resources/
-        │   ├── crmx_{service}.resources.json  # Configuração de recursos
-        │   └── translation/                    # Arquivos de tradução i18n
+        │   ├── {domain}_{service}.resources.json  # Configuração de recursos
+        │   └── translation/                        # Arquivos de tradução i18n
         └── src/test/             # Testes
 ```
 
@@ -84,6 +131,22 @@ crmx-{service}-backend/
    - `xtext-maven-plugin` — Processa EDL (entidades JPA, repositórios, CRUD) e PDL (propriedades)
 3. Código gerado vai para `java/client/src-gen/` e `java/server/src-gen/`
 4. O desenvolvedor implementa as interfaces geradas em `java/impl/src/main/`
+
+### Regeneração de Código (IMPORTANTE)
+
+Sempre que qualquer um dos arquivos abaixo for alterado, é **obrigatório** executar `mvn clean generate-sources` na raiz do projeto para regenerar o código:
+
+- `main.sdl` — Contrato do serviço
+- `main.edl` — Mapeamento de entidades
+- `main.pdl` — Propriedades configuráveis
+- `sdl.properties` — Configurações de geração
+- `pom.xml` (raiz) — Dependências e versões dos plugins de geração
+
+```bash
+mvn clean generate-sources
+```
+
+Sem essa regeneração, o código em `client/` e `server/` ficará desatualizado em relação às definições, causando erros de compilação ou comportamento inesperado. **Após qualquer edição nesses arquivos, sempre execute o comando antes de continuar a implementação em `java/impl/`.**
 
 ### Stack Tecnológica
 
@@ -103,8 +166,8 @@ O arquivo `sdl.properties` na raiz do projeto controla o que é gerado:
 
 ```properties
 # Identificação
-generator.app.name=crmx-{service}
-generator.java.baseArtifactId=crmx-{service}
+generator.app.name={domain}-{service}
+generator.java.baseArtifactId={domain}-{service}
 generator.app.version=X.Y.Z
 
 # Geração Java
@@ -219,3 +282,83 @@ A SDL gera testes automáticos que detectam quebras de contrato em primitivas p�
 - Verificar se `generateEvent: [all]` está no EDL da entidade emissora
 - Verificar se a interface do listener tem `@SubscriptionDescription` com domínio/serviço/evento corretos
 - Verificar se a implementação tem `@HandlerImpl`
+
+## Launch Configuration (VS Code / Kiro)
+
+Cada projeto backend precisa de launch configurations para execução local. As configurações ficam em `.vscode/launch.json` na raiz do workspace. Existem dois ambientes possíveis: **Leaf** (cloud Senior) e **On-Premise** (instalação local do cliente).
+
+### Variáveis de Ambiente Obrigatórias
+
+As variáveis `BROKER_*` são **obrigatórias em ambos os ambientes** para o serviço iniciar, pois configuram a conexão com o message broker (RabbitMQ) usado pela Senior Messaging. **Sempre solicite ao usuário os valores de cada uma antes de criar a configuração:**
+
+| Variável | Descrição | Obrigatório em | Exemplo |
+|----------|-----------|----------------|---------|
+| `BROKER_HOST` | Host do RabbitMQ | Leaf, On-Premise | `tools-leaf.senior.com.br` |
+| `BROKER_PORT` | Porta do RabbitMQ | Leaf, On-Premise | `5672` |
+| `BROKER_USER` | Usuário de autenticação | Leaf, On-Premise | `admin` |
+| `BROKER_PASS` | Senha de autenticação | Leaf, On-Premise | `admin` |
+| `TENANT` | Identificador do tenant | On-Premise | `meu-tenant` |
+| `VIRTUAL_HOST` | Virtual host do RabbitMQ | On-Premise | `/` |
+
+### Workflow para Criar Launch Configuration
+
+1. Identificar o nome do serviço (ex: `account`, `business`, `collaborator`, `schedule`, `company`)
+2. Perguntar ao usuário **qual ambiente** deseja configurar: **Leaf**, **On-Premise** ou **ambos**
+3. **Perguntar ao usuário** os valores de `BROKER_HOST`, `BROKER_PORT`, `BROKER_USER` e `BROKER_PASS`
+4. Se o ambiente for **On-Premise**, perguntar também os valores de `TENANT` e `VIRTUAL_HOST`
+5. Localizar a classe main do serviço em `java/impl/src/main/java/br/com/senior/` — segue o padrão `{Domain}{Service}Server.java`
+6. Criar ou atualizar o arquivo `.vscode/launch.json` na raiz do workspace, adicionando a(s) configuração(ões) ao array `configurations`
+
+### Ambiente Leaf
+
+Ambiente cloud da Senior. Usa apenas as variáveis `BROKER_*`.
+
+```jsonc
+{
+    "type": "node-terminal",
+    "request": "launch",
+    "name": "{Domain}{Service} - Leaf",
+    "command": "cd {domain}-{service}-backend/java/impl && mvn exec:java -Dexec.mainClass=br.com.senior.{Domain}{Service}Server -Duser.timezone=GMT -Ddb.migration.ondemand=true",
+    "env": {
+        "BROKER_HOST": "<solicitar ao usuário>",
+        "BROKER_USER": "<solicitar ao usuário>",
+        "BROKER_PASS": "<solicitar ao usuário>",
+        "BROKER_PORT": "<solicitar ao usuário>"
+    }
+}
+```
+
+### Ambiente On-Premise
+
+Ambiente de instalação local. Além das variáveis `BROKER_*`, requer `TENANT` e `VIRTUAL_HOST` para identificar o tenant e o virtual host do RabbitMQ na infraestrutura do cliente.
+
+```jsonc
+{
+    "type": "node-terminal",
+    "request": "launch",
+    "name": "{Domain}{Service} - On-Premise",
+    "command": "cd {domain}-{service}-backend/java/impl && mvn exec:java -Dexec.mainClass=br.com.senior.{Domain}{Service}Server -Duser.timezone=GMT -Ddb.migration.ondemand=true",
+    "env": {
+        "BROKER_HOST": "<solicitar ao usuário>",
+        "BROKER_USER": "<solicitar ao usuário>",
+        "BROKER_PASS": "<solicitar ao usuário>",
+        "BROKER_PORT": "<solicitar ao usuário>",
+        "TENANT": "<solicitar ao usuário>",
+        "VIRTUAL_HOST": "<solicitar ao usuário>"
+    }
+}
+```
+
+### Convenções de Nomenclatura
+
+- O `name` deve seguir o padrão `{Domain}{Service} - {Ambiente}` onde `{Ambiente}` é `Leaf` ou `On-Premise`
+- A classe main segue o padrão `br.com.senior.{Domain}{Service}Server` com domínio e serviço em PascalCase
+- O diretório do projeto segue o padrão `{domain}-{service}-backend` com domínio e serviço em kebab-case
+
+### Regras
+
+- **Nunca criar a configuração sem antes perguntar os valores das variáveis BROKER_*** — o serviço não inicia sem elas
+- **Para On-Premise, também perguntar TENANT e VIRTUAL_HOST** — são obrigatórias nesse ambiente
+- Se o `.vscode/launch.json` já existir, adicionar a(s) nova(s) configuração(ões) ao array `configurations` existente sem remover as demais
+- Se o usuário informar que quer reutilizar os mesmos valores de broker de outra configuração já existente no launch.json, ler os valores de lá
+- Sempre incluir `-Duser.timezone=GMT` e `-Ddb.migration.ondemand=true` nos argumentos do Maven
